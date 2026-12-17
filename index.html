@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>iOS 27 Ses Paneli</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="screen" id="screen">
+  <div class="status"><span>18:04</span><span>􀙇 100%</span></div>
+  <div class="widgets">
+    <div class="w w1">Hava Durumu<br>Kullanılamıyor</div>
+    <div class="w w2"><small>PERŞEMBE</small><b>17</b><span>Bugün Etkinlik Yok</span></div>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="dock" id="dock"></div>
+
+  <div class="hud" id="hud" aria-label="Ses" role="slider" aria-valuemin="0" aria-valuemax="100">
+    <div class="fill" id="fill"></div>
+    <svg class="ico" id="ico" viewBox="0 0 26 26" fill="currentColor"><path d="M3 9.5h4l6-5v17l-6-5H3z"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="wv" id="w1" d="M16.5 10a4.5 4.5 0 0 1 0 6"/><path class="wv" id="w2" d="M19 7.5a8 8 0 0 1 0 11"/><path class="wv" id="w3" d="M21.5 5a11.5 11.5 0 0 1 0 16"/></g></svg>
+  </div>
+
+  <div class="tip">Çubuğa dokun ve sürükle</div>
+  <div class="ctrl">
+    <button id="dn">Ses −</button>
+    <button id="up">Ses +</button>
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
