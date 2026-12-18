@@ -1,4 +1,4 @@
-/name: APK derle
+name: APK derle
 
 on:
   push:
