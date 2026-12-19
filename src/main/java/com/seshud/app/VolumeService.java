@@ -1,4 +1,4 @@
-/package com.seshud.app;
+package com.seshud.app;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.Intent;
