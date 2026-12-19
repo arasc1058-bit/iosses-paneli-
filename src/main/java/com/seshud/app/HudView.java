@@ -145,3 +145,74 @@ public class HudView extends View {
 
         c.restore();
     }
+    private void drawBody(Canvas c, float l, float t, float w, float h, float r, float a) {
+        int al = Math.round(255f * a);
+        rect.set(l, t, l + w, t + h);
+
+        for (int i = 3; i >= 1; i--) {
+            float g = i * d * 1.4f;
+            shadowP.setColor(0);
+            shadowP.setAlpha(Math.round(20f * a));
+            c.drawRoundRect(l - g, t - g + d * 2.5f, l + w + g, t + h + g + d * 2.5f,
+                    r + g, r + g, shadowP);
+        }
+
+        tintP.setColor(0xFF101828);
+        tintP.setAlpha(Math.round((77f - 39f * open) * a));
+        c.drawRoundRect(rect, r, r, tintP);
+
+        glassP.setShader(new LinearGradient(l, t, l + w, t + h,
+                new int[]{0x66FFFFFF, 0x26FFFFFF, 0x4DFFFFFF}, null, Shader.TileMode.CLAMP));
+        glassP.setAlpha(al);
+        c.drawRoundRect(rect, r, r, glassP);
+
+        clip.reset();
+        clip.addRoundRect(rect, r, r, Path.Direction.CW);
+        c.save();
+        c.clipPath(clip);
+        float ft = t + h * (1f - level);
+        float rr = r * (1f - open);
+        fillP.setShader(new LinearGradient(0f, ft, 0f, t + h,
+                0xF2FFFFFF, 0xD6EEF1FA, Shader.TileMode.CLAMP));
+        fillP.setAlpha(al);
+        c.drawRoundRect(l, ft, l + w, t + h + rr, rr, rr, fillP);
+        c.restore();
+
+        float in = d * 2.4f;
+        float hh = h * 0.42f;
+        inner.set(l + in, t + in, l + w - in, t + in + hh);
+        float ir = Math.max(0f, r - in);
+        hiP.setShader(new LinearGradient(0f, t, 0f, t + hh,
+                0x99FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        hiP.setAlpha(Math.round(255f * a * (0.45f + 0.55f * open)));
+        c.drawRoundRect(inner, ir, ir, hiP);
+
+        float half = rimP.getStrokeWidth() / 2f;
+        inner.set(l + half, t + half, l + w - half, t + h - half);
+        rimP.setShader(new LinearGradient(l, t, l + w, t + h,
+                new int[]{0xE6FFFFFF, 0x2EFFFFFF, 0x99FFFFFF}, null, Shader.TileMode.CLAMP));
+        rimP.setAlpha(al);
+        float rr2 = Math.max(0f, r - half);
+        c.drawRoundRect(inner, rr2, rr2, rimP);
+    }
+
+    private void drawIcon(Canvas c, float l, float t, float w, float h, float a) {
+        float ia = open * a;
+        float k = 0.6f + 0.4f * open;
+        float cx = l + w / 2f;
+        float cy = t + h - 25f * d;
+        c.save();
+        c.translate(cx - 13f * d * k, cy - 13f * d * k);
+        c.scale(d * k, d * k);
+        iconP.setColor(ICON);
+        iconP.setAlpha(Math.round(255f * ia));
+        c.drawPath(speaker, iconP);
+        float[] th = {0f, 0.33f, 0.66f};
+        for (int i = 0; i < 3; i++) {
+            float vis = level > th[i] ? 1f : 0f;
+            waveP.setColor(ICON);
+            waveP.setAlpha(Math.round(255f * ia * vis));
+            c.drawPath(waves[i], waveP);
+        }
+        c.restore();
+    }
