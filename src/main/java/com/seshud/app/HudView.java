@@ -216,3 +216,37 @@ public class HudView extends View {
         }
         c.restore();
     }
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                dragging = true;
+                if (listener != null) listener.onDragStart();
+                fromTouch(e.getY());
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (dragging) fromTouch(e.getY());
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (dragging) {
+                    dragging = false;
+                    if (listener != null) listener.onDragEnd();
+                }
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    private void fromTouch(float y) {
+        float top = 20f * d;
+        float hh = 158f * d;
+        float v = 1f - (y - top) / hh;
+        v = Math.max(0f, Math.min(1f, v));
+        levelAnim.cancel();
+        level = v;
+        invalidate();
+        if (listener != null) listener.onDrag(v);
+    }
+}
