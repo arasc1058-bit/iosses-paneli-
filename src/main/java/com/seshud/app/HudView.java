@@ -1,4 +1,4 @@
-/package com.seshud.app;
+package com.seshud.app;
 
 import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
