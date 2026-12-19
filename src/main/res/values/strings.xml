@@ -1,4 +1,4 @@
-/<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="service_desc">Ses tuşlarına basınca iOS tarzı ses panelini gösterir. Sadece ses tuşlarını dinler.</string>
 </resources>
