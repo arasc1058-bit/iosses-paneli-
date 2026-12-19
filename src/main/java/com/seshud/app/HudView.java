@@ -4,11 +4,7 @@ package com.seshud.app;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.animation.PathInterpolator;
@@ -21,96 +17,109 @@ public class HudView extends View {
         void onDrag(float level);
 
         void onDragEnd();
+
+        void onTap();
+
+        void onOutside();
+
+        void onStream(int index, float level);
+
+        void onStreamEnd();
     }
 
     private interface FloatSetter {
         void set(float v);
     }
 
-    private static final int ICON = 0xFF3F6DF5;
+    private static final float PANEL_W = 276f;
+    private static final float PANEL_H = 182f;
 
     private final float d;
-    private final Paint shadowP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint tintP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint glassP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint hiP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint rimP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint iconP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint waveP = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final RectF inner = new RectF();
-    private final Path clip = new Path();
-    private final Path speaker = new Path();
-    private final Path[] waves = new Path[3];
+    private final RectF tr = new RectF();
 
     private float open = 0f;
     private float shown = 0f;
+    private float panel = 0f;
     private float level = 0.5f;
+    private final float[] lv = {0.5f, 0.5f, 0.5f, 0.5f};
     private boolean dragging = false;
+    private boolean right = false;
+    private boolean simple = false;
+    private boolean panelOn = false;
+    private int dragIdx = -1;
+    private float downY = 0f;
+    private long animMs = 700L;
+    private PathInterpolator ip = new PathInterpolator(0.32f, 0.72f, 0f, 1f);
     private Listener listener;
 
     private final ValueAnimator openAnim;
     private final ValueAnimator shownAnim;
     private final ValueAnimator levelAnim;
+    private final ValueAnimator panelAnim;
+
     public HudView(Context ctx) {
         super(ctx);
         d = ctx.getResources().getDisplayMetrics().density;
-
-        iconP.setStyle(Paint.Style.FILL);
-        waveP.setStyle(Paint.Style.STROKE);
-        waveP.setStrokeWidth(2f);
-        waveP.setStrokeCap(Paint.Cap.ROUND);
-        rimP.setStyle(Paint.Style.STROKE);
-        rimP.setStrokeWidth(1.3f * d);
-
-        speaker.moveTo(3f, 9.5f);
-        speaker.lineTo(7f, 9.5f);
-        speaker.lineTo(13f, 4.5f);
-        speaker.lineTo(13f, 21.5f);
-        speaker.lineTo(7f, 16.5f);
-        speaker.lineTo(3f, 16.5f);
-        speaker.close();
-
-        for (int i = 0; i < 3; i++) waves[i] = new Path();
-        waves[0].moveTo(16.5f, 10f);
-        waves[0].quadTo(18.79f, 13f, 16.5f, 16f);
-        waves[1].moveTo(19f, 7.5f);
-        waves[1].quadTo(23.38f, 13f, 19f, 18.5f);
-        waves[2].moveTo(21.5f, 5f);
-        waves[2].quadTo(27.98f, 13f, 21.5f, 21f);
-
-        openAnim = make(700, v -> open = v);
-        shownAnim = make(700, v -> shown = v);
-        levelAnim = make(450, v -> level = v);
+        openAnim = make(v -> open = v);
+        shownAnim = make(v -> shown = v);
+        levelAnim = make(v -> level = v);
+        panelAnim = make(v -> panel = v);
     }
 
     public void setListener(Listener l) {
         listener = l;
     }
 
+    public void setRight(boolean r) {
+        right = r;
+        invalidate();
+    }
+
+    public void setStyle(int s) {
+        simple = s == 3;
+        animMs = s == 0 ? 1000L : s == 1 ? 700L : s == 2 ? 320L : 200L;
+        ip = s == 0 ? new PathInterpolator(0.22f, 1f, 0.36f, 1f)
+                : new PathInterpolator(0.32f, 0.72f, 0f, 1f);
+    }
+
     public void setOpen(boolean o) {
-        go(openAnim, open, o ? 1f : 0f);
+        go(openAnim, open, o ? 1f : 0f, animMs);
     }
 
     public void setShown(boolean s) {
-        go(shownAnim, shown, s ? 1f : 0f);
+        go(shownAnim, shown, s ? 1f : 0f, animMs);
+    }
+
+    public void setPanel(boolean p) {
+        panelOn = p;
+        go(panelAnim, panel, p ? 1f : 0f, animMs);
+    }
+
+    public void setStreams(float[] v) {
+        for (int i = 0; i < 4; i++) lv[i] = clamp(v[i]);
+        level = lv[0];
+        invalidate();
     }
 
     public void setLevel(float v, boolean animate) {
-        v = Math.max(0f, Math.min(1f, v));
+        v = clamp(v);
+        lv[0] = v;
         if (animate && !dragging) {
-            go(levelAnim, level, v);
+            go(levelAnim, level, v, Math.min(animMs, 450L));
         } else {
             levelAnim.cancel();
             level = v;
             invalidate();
         }
     }
-    private ValueAnimator make(long ms, final FloatSetter s) {
+
+    private static float clamp(float v) {
+        return Math.max(0f, Math.min(1f, v));
+    }
+
+    private ValueAnimator make(final FloatSetter s) {
         ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-        a.setDuration(ms);
-        a.setInterpolator(new PathInterpolator(0.32f, 0.72f, 0f, 1f));
         a.addUpdateListener(an -> {
             s.set((float) an.getAnimatedValue());
             invalidate();
@@ -118,8 +127,10 @@ public class HudView extends View {
         return a;
     }
 
-    private void go(ValueAnimator a, float from, float to) {
+    private void go(ValueAnimator a, float from, float to, long ms) {
         a.cancel();
+        a.setDuration(ms);
+        a.setInterpolator(ip);
         a.setFloatValues(from, to);
         a.start();
     }
@@ -127,112 +138,84 @@ public class HudView extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (shown <= 0.002f) return;
-        float a = Math.min(1f, shown * 1.5f);
+        float a = simple ? shown : Math.min(1f, shown * 1.5f);
 
-        float w = d * (7f + 43f * open);
-        float h = d * (140f + 18f * open);
-        float l = d * (9f - open);
-        float t = d * (36f - 16f * open);
-        float r = w / 2f;
+        float wP = d * (7f + 43f * open);
+        float hP = d * (140f + 18f * open);
+        float tP = d * (36f - 16f * open);
+        float w = wP + (d * PANEL_W - wP) * panel;
+        float h = hP + (d * PANEL_H - hP) * panel;
+        float t = tP + (d * 20f - tP) * panel;
+        float m = d * (9f - open);
+        float l = right ? getWidth() - m - w : m;
+        float rp = wP / 2f;
+        float r = Math.min(w / 2f, rp + (d * 38f - rp) * panel);
 
         c.save();
-        c.translate(-26f * d * (1f - shown), 0f);
-        float sc = 0.9f + 0.1f * shown;
-        c.scale(sc, sc, l, t + h / 2f);
+        if (!simple) {
+            float dir = right ? 1f : -1f;
+            c.translate(dir * 26f * d * (1f - shown), 0f);
+            float sc = 0.9f + 0.1f * shown;
+            c.scale(sc, sc, right ? l + w : l, t + h / 2f);
+        }
 
-        drawBody(c, l, t, w, h, r, a);
-        if (open > 0.02f) drawIcon(c, l, t, w, h, a);
-
-        c.restore();
-    }
-    private void drawBody(Canvas c, float l, float t, float w, float h, float r, float a) {
-        int al = Math.round(255f * a);
         rect.set(l, t, l + w, t + h);
+        int tint = Math.round((77f - 39f * open) * (1f - 0.4f * panel));
+        Glass.body(c, rect, r, d, a, tint, level, 1f - panel,
+                r * (1f - open), 0.45f + 0.55f * open, true);
 
-        for (int i = 3; i >= 1; i--) {
-            float g = i * d * 1.4f;
-            shadowP.setColor(0);
-            shadowP.setAlpha(Math.round(20f * a));
-            c.drawRoundRect(l - g, t - g + d * 2.5f, l + w + g, t + h + g + d * 2.5f,
-                    r + g, r + g, shadowP);
+        if (open > 0.02f && panel < 0.98f) {
+            float ia = open * a * (1f - panel);
+            Icons.draw(c, 0, l + w / 2f, t + h - 25f * d,
+                    d * 26f * (0.6f + 0.4f * open), Math.round(255f * ia), level);
         }
 
-        tintP.setColor(0xFF101828);
-        tintP.setAlpha(Math.round((77f - 39f * open) * a));
-        c.drawRoundRect(rect, r, r, tintP);
-
-        glassP.setShader(new LinearGradient(l, t, l + w, t + h,
-                new int[]{0x66FFFFFF, 0x26FFFFFF, 0x4DFFFFFF}, null, Shader.TileMode.CLAMP));
-        glassP.setAlpha(al);
-        c.drawRoundRect(rect, r, r, glassP);
-
-        clip.reset();
-        clip.addRoundRect(rect, r, r, Path.Direction.CW);
-        c.save();
-        c.clipPath(clip);
-        float ft = t + h * (1f - level);
-        float rr = r * (1f - open);
-        fillP.setShader(new LinearGradient(0f, ft, 0f, t + h,
-                0xF2FFFFFF, 0xD6EEF1FA, Shader.TileMode.CLAMP));
-        fillP.setAlpha(al);
-        c.drawRoundRect(l, ft, l + w, t + h + rr, rr, rr, fillP);
-        c.restore();
-
-        float in = d * 2.4f;
-        float hh = h * 0.42f;
-        inner.set(l + in, t + in, l + w - in, t + in + hh);
-        float ir = Math.max(0f, r - in);
-        hiP.setShader(new LinearGradient(0f, t, 0f, t + hh,
-                0x99FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
-        hiP.setAlpha(Math.round(255f * a * (0.45f + 0.55f * open)));
-        c.drawRoundRect(inner, ir, ir, hiP);
-
-        float half = rimP.getStrokeWidth() / 2f;
-        inner.set(l + half, t + half, l + w - half, t + h - half);
-        rimP.setShader(new LinearGradient(l, t, l + w, t + h,
-                new int[]{0xE6FFFFFF, 0x2EFFFFFF, 0x99FFFFFF}, null, Shader.TileMode.CLAMP));
-        rimP.setAlpha(al);
-        float rr2 = Math.max(0f, r - half);
-        c.drawRoundRect(inner, rr2, rr2, rimP);
-    }
-
-    private void drawIcon(Canvas c, float l, float t, float w, float h, float a) {
-        float ia = open * a;
-        float k = 0.6f + 0.4f * open;
-        float cx = l + w / 2f;
-        float cy = t + h - 25f * d;
-        c.save();
-        c.translate(cx - 13f * d * k, cy - 13f * d * k);
-        c.scale(d * k, d * k);
-        iconP.setColor(ICON);
-        iconP.setAlpha(Math.round(255f * ia));
-        c.drawPath(speaker, iconP);
-        float[] th = {0f, 0.33f, 0.66f};
-        for (int i = 0; i < 3; i++) {
-            float vis = level > th[i] ? 1f : 0f;
-            waveP.setColor(ICON);
-            waveP.setAlpha(Math.round(255f * ia * vis));
-            c.drawPath(waves[i], waveP);
+        if (panel > 0.35f) {
+            float p2 = (panel - 0.35f) / 0.65f;
+            p2 = p2 * p2;
+            for (int i = 0; i < 4; i++) {
+                float x = l + d * (16f + 64f * i);
+                tr.set(x, t + d * 16f, x + d * 52f, t + d * 166f);
+                Glass.body(c, tr, d * 26f, d, a * p2, 100, lv[i], 1f, 0f, 0.25f, false);
+                Icons.draw(c, i, tr.centerX(), tr.bottom - d * 24f, d * 26f,
+                        Math.round(255f * a * p2), lv[i]);
+            }
         }
         c.restore();
     }
+
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
+            if (listener != null) listener.onOutside();
+            return true;
+        }
+        if (panelOn && panel > 0.5f) return panelTouch(e);
+        return pillTouch(e);
+    }
+
+    private boolean pillTouch(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                dragging = true;
+                downY = e.getY();
+                dragging = false;
                 if (listener != null) listener.onDragStart();
-                fromTouch(e.getY());
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if (!dragging && Math.abs(e.getY() - downY) > 8f * d) dragging = true;
                 if (dragging) fromTouch(e.getY());
                 return true;
             case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
                 if (dragging) {
                     dragging = false;
                     if (listener != null) listener.onDragEnd();
+                } else if (listener != null) {
+                    listener.onTap();
                 }
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                dragging = false;
+                if (listener != null) listener.onDragEnd();
                 return true;
             default:
                 return true;
@@ -242,11 +225,48 @@ public class HudView extends View {
     private void fromTouch(float y) {
         float top = 20f * d;
         float hh = 158f * d;
-        float v = 1f - (y - top) / hh;
-        v = Math.max(0f, Math.min(1f, v));
+        float v = clamp(1f - (y - top) / hh);
         levelAnim.cancel();
         level = v;
+        lv[0] = v;
         invalidate();
         if (listener != null) listener.onDrag(v);
+    }
+
+    private boolean panelTouch(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            dragIdx = hit(e.getX(), e.getY());
+            if (listener != null) listener.onDragStart();
+        }
+        if (dragIdx >= 0 && (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE)) {
+            streamTo(dragIdx, e.getY());
+        }
+        if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+            dragIdx = -1;
+            if (listener != null) listener.onStreamEnd();
+        }
+        return true;
+    }
+
+    private int hit(float x, float y) {
+        float l = right ? getWidth() - 8f * d - PANEL_W * d : 8f * d;
+        if (y < 28f * d || y > 194f * d) return -1;
+        for (int i = 0; i < 4; i++) {
+            float x0 = l + d * (16f + 64f * i);
+            if (x >= x0 - 6f * d && x <= x0 + 58f * d) return i;
+        }
+        return -1;
+    }
+
+    private void streamTo(int i, float y) {
+        float v = clamp(1f - (y - 36f * d) / (150f * d));
+        lv[i] = v;
+        if (i == 0) {
+            levelAnim.cancel();
+            level = v;
+        }
+        invalidate();
+        if (listener != null) listener.onStream(i, v);
     }
 }

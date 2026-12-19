@@ -1,3 +1,4 @@
+// Ses Paneli
 package com.seshud.app;
 
 import android.app.Activity;
@@ -8,19 +9,25 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
 
     private TextView status;
+    private Prefs prefs;
+    private LinearLayout root;
+    private int groups = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        prefs = new Prefs(this);
         int p = dp(24);
 
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(p, p * 2, p, p);
 
@@ -29,20 +36,9 @@ public class MainActivity extends Activity {
         title.setTextSize(26f);
         root.addView(title);
 
-        TextView info = new TextView(this);
-        info.setPadding(0, dp(16), 0, dp(16));
-        info.setTextSize(16f);
-        info.setText("Kurulum:\n\n"
-                + "1) Aşağıdaki düğmeyle Erişilebilirlik ayarlarını aç.\n"
-                + "2) İndirilen uygulamalar bölümünden \"iOS 27 Ses Paneli\"ni seçip aç.\n\n"
-                + "Ayar gri ise ya da \"kısıtlı ayar\" uyarısı çıkarsa: Uygulama bilgisini aç, "
-                + "sağ üstteki ⋮ menüsünden \"Kısıtlı ayarlara izin ver\"i seç, sonra 1. adıma dön.\n\n"
-                + "Açınca telefonun ses tuşlarına bas.");
-        root.addView(info);
-
         status = new TextView(this);
         status.setTextSize(18f);
-        status.setPadding(0, 0, 0, dp(16));
+        status.setPadding(0, dp(12), 0, dp(12));
         root.addView(status);
 
         Button b1 = new Button(this);
@@ -51,15 +47,44 @@ public class MainActivity extends Activity {
         root.addView(b1);
 
         Button b2 = new Button(this);
-        b2.setText("Uygulama bilgisini aç (kısıtlı ayar için)");
+        b2.setText("Kısıtlı ayar için uygulama bilgisi");
         b2.setOnClickListener(v -> startActivity(new Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:" + getPackageName()))));
         root.addView(b2);
 
+        addChoice("Panel yan tarafı", "side", new String[]{"Sol", "Sağ"});
+        addChoice("Panel yüksekliği", "vpos", new String[]{"Üst", "Orta", "Alt"});
+        addChoice("Geçiş", "anim", new String[]{"Yumuşak", "Normal", "Hızlı", "Basit"});
+
+        TextView tip = new TextView(this);
+        tip.setPadding(0, dp(16), 0, 0);
+        tip.setText("Ses tuşuna bas, çıkan çubuğa dokununca medya, zil, alarm ve bildirim sesleri açılır.");
+        root.addView(tip);
+
         ScrollView sv = new ScrollView(this);
         sv.addView(root);
         setContentView(sv);
+    }
+
+    private void addChoice(String title, final String key, String[] labels) {
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextSize(18f);
+        t.setPadding(0, dp(20), 0, dp(4));
+        root.addView(t);
+
+        final int base = (++groups) * 10;
+        RadioGroup g = new RadioGroup(this);
+        for (int i = 0; i < labels.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(base + i + 1);
+            rb.setText(labels[i]);
+            g.addView(rb);
+        }
+        g.check(base + prefs.get(key, key.equals("anim") ? 1 : 0) + 1);
+        g.setOnCheckedChangeListener((grp, id) -> prefs.set(key, id - base - 1));
+        root.addView(g);
     }
 
     @Override

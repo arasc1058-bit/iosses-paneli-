@@ -7,6 +7,7 @@ import android.graphics.PixelFormat;
 import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -14,16 +15,26 @@ import android.view.accessibility.AccessibilityEvent;
 
 public class VolumeService extends AccessibilityService {
 
+    private static final int[] STREAMS = {
+            AudioManager.STREAM_MUSIC,
+            AudioManager.STREAM_RING,
+            AudioManager.STREAM_ALARM,
+            AudioManager.STREAM_NOTIFICATION
+    };
+
     private AudioManager am;
     private WindowManager wm;
     private HudView hud;
+    private Prefs prefs;
     private WindowManager.LayoutParams lp;
     private final Handler h = new Handler(Looper.getMainLooper());
     private boolean attached = false;
     private boolean visible = false;
+    private boolean panelOpen = false;
     private boolean holdActive = false;
     private int holdDir = AudioManager.ADJUST_RAISE;
     private int holdCount = 0;
+    private int lastSig = -1;
 
     private final Runnable repeat = new Runnable() {
         @Override
@@ -50,8 +61,9 @@ public class VolumeService extends AccessibilityService {
         @Override
         public void run() {
             visible = false;
+            panelOpen = false;
             hud.setShown(false);
-            h.postDelayed(remove, 800);
+            h.postDelayed(remove, 1200);
         }
     };
 
@@ -59,8 +71,14 @@ public class VolumeService extends AccessibilityService {
         @Override
         public void run() {
             hud.setOpen(false);
-            setTouchable(false);
             h.postDelayed(hide, 1600);
+        }
+    };
+
+    private final Runnable panelIdle = new Runnable() {
+        @Override
+        public void run() {
+            closeAll();
         }
     };
 
@@ -69,6 +87,7 @@ public class VolumeService extends AccessibilityService {
         super.onServiceConnected();
         am = (AudioManager) getSystemService(AUDIO_SERVICE);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        prefs = new Prefs(this);
 
         hud = new HudView(this);
         hud.setListener(new HudView.Listener() {
@@ -80,28 +99,74 @@ public class VolumeService extends AccessibilityService {
 
             @Override
             public void onDrag(float level) {
-                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-                am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max), 0);
+                setStream(AudioManager.STREAM_MUSIC, level);
             }
 
             @Override
             public void onDragEnd() {
-                h.postDelayed(shrink, 1200);
+                restartIdle();
+            }
+
+            @Override
+            public void onTap() {
+                openPanel();
+            }
+
+            @Override
+            public void onOutside() {
+                if (visible) closeAll();
+            }
+
+            @Override
+            public void onStream(int index, float level) {
+                setStream(STREAMS[index], level);
+            }
+
+            @Override
+            public void onStreamEnd() {
+                restartIdle();
             }
         });
 
         lp = new WindowManager.LayoutParams(
-                dp(62), dp(190),
+                dp(62), dp(210),
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
                         | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.START;
-        lp.x = 0;
-        lp.y = dp(110);
     }
+
+    private void applyPrefs() {
+        boolean right = prefs.side() == Prefs.RIGHT;
+        int pos = prefs.vpos();
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int winH = dp(210);
+        hud.setRight(right);
+        hud.setStyle(prefs.anim());
+        lp.gravity = Gravity.TOP | (right ? Gravity.RIGHT : Gravity.LEFT);
+        lp.x = 0;
+        if (pos == Prefs.TOP) {
+            lp.y = dp(80);
+        } else if (pos == Prefs.MIDDLE) {
+            lp.y = (dm.heightPixels - winH) / 2;
+        } else {
+            lp.y = dm.heightPixels - winH - dp(100);
+        }
+        lp.width = panelOpen ? dp(300) : dp(62);
+        lp.height = winH;
+        if (attached) wm.updateViewLayout(hud, lp);
+    }
+
+    private void checkPrefs() {
+        int sig = prefs.side() * 100 + prefs.vpos() * 10 + prefs.anim();
+        if (sig != lastSig) {
+            lastSig = sig;
+            applyPrefs();
+        }
+    }
+
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
@@ -139,38 +204,95 @@ public class VolumeService extends AccessibilityService {
     }
 
     private void onPress() {
+        checkPrefs();
         boolean first = !visible;
         cancelTimers();
         attach();
         visible = true;
+        if (panelOpen) {
+            hud.setStreams(levels());
+            h.postDelayed(panelIdle, 4000);
+            return;
+        }
         hud.setLevel(currentLevel(), !first);
         hud.setShown(true);
         if (first) {
             hud.setOpen(true);
-            setTouchable(true);
-            h.postDelayed(shrink, 1200);
+            h.postDelayed(shrink, 1800);
         } else {
             hud.setOpen(false);
-            setTouchable(false);
             h.postDelayed(hide, 1600);
         }
     }
 
+    private float level(int stream) {
+        int max = Math.max(1, am.getStreamMaxVolume(stream));
+        return am.getStreamVolume(stream) / (float) max;
+    }
+
     private float currentLevel() {
-        int max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
-        return am.getStreamVolume(AudioManager.STREAM_MUSIC) / (float) max;
+        return level(AudioManager.STREAM_MUSIC);
+    }
+
+    private float[] levels() {
+        float[] v = new float[4];
+        for (int i = 0; i < 4; i++) v[i] = level(STREAMS[i]);
+        return v;
+    }
+
+    private void setStream(int stream, float level) {
+        int max = am.getStreamMaxVolume(stream);
+        try {
+            am.setStreamVolume(stream, Math.round(level * max), 0);
+        } catch (SecurityException ignored) {
+        }
+    }
+
+    private void openPanel() {
+        if (!attached || panelOpen) return;
+        cancelTimers();
+        panelOpen = true;
+        visible = true;
+        lp.width = dp(300);
+        wm.updateViewLayout(hud, lp);
+        hud.setStreams(levels());
+        hud.setShown(true);
+        hud.setOpen(true);
+        hud.setPanel(true);
+        h.postDelayed(panelIdle, 4000);
+    }
+
+    private void closeAll() {
+        cancelTimers();
+        panelOpen = false;
+        hud.setPanel(false);
+        h.postDelayed(hide, 250);
+    }
+
+    private void restartIdle() {
+        cancelTimers();
+        if (panelOpen) {
+            h.postDelayed(panelIdle, 4000);
+        } else {
+            h.postDelayed(shrink, 1200);
+        }
     }
 
     private void cancelTimers() {
         h.removeCallbacks(shrink);
         h.removeCallbacks(hide);
         h.removeCallbacks(remove);
+        h.removeCallbacks(panelIdle);
     }
 
     private void attach() {
         if (!attached) {
+            applyPrefs();
             wm.addView(hud, lp);
             attached = true;
+        } else if (!panelOpen && lp.width != dp(62)) {
+            lp.width = dp(62);
+            wm.updateViewLayout(hud, lp);
         }
     }
 
@@ -182,16 +304,6 @@ public class VolumeService extends AccessibilityService {
             }
             attached = false;
         }
-    }
-
-    private void setTouchable(boolean touchable) {
-        if (!attached) return;
-        if (touchable) {
-            lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        } else {
-            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        }
-        wm.updateViewLayout(hud, lp);
     }
 
     private int dp(int v) {
