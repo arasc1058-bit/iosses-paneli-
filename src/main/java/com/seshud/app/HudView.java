@@ -1,214 +1,104 @@
+// Ses Paneli
 package com.seshud.app;
 
-import android.animation.ArgbEvaluator;
-import android.animation.ValueAnimator;
-import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.animation.PathInterpolator;
+import android.accessibilityservice.AccessibilityService;
+import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.WindowManager;
+import android.view.accessibility.AccessibilityEvent;
 
-public class HudView extends View {
+public class VolumeService extends AccessibilityService {
 
-    public interface Listener {
-        void onDragStart();
+    private AudioManager am;
+    private WindowManager wm;
+    private HudView hud;
+    private WindowManager.LayoutParams lp;
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private boolean attached = false;
+    private boolean visible = false;
+    private boolean holdActive = false;
+    private int holdDir = AudioManager.ADJUST_RAISE;
+    private int holdCount = 0;
 
-        void onDrag(float level);
-
-        void onDragEnd();
-    }
-
-    private interface FloatSetter {
-        void set(float v);
-    }
-
-    private static final int THIN_TRACK = 0x8C121028;
-    private static final int PILL_TRACK = 0xC7D6D6E2;
-    private static final int FILL = 0xFFF2F2F7;
-    private static final int ICON = 0xFF6B6B7E;
-
-    private final float d;
-    private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint iconP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint waveP = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF rect = new RectF();
-    private final Path clip = new Path();
-    private final Path speaker = new Path();
-    private final Path[] waves = new Path[3];
-    private final ArgbEvaluator argb = new ArgbEvaluator();
-
-    private float open = 0f;
-    private float shown = 0f;
-    private float level = 0.5f;
-    private boolean dragging = false;
-    private Listener listener;
-
-    private final ValueAnimator openAnim;
-    private final ValueAnimator shownAnim;
-    private final ValueAnimator levelAnim;
-
-    public HudView(Context ctx) {
-        super(ctx);
-        d = ctx.getResources().getDisplayMetrics().density;
-
-        iconP.setStyle(Paint.Style.FILL);
-        waveP.setStyle(Paint.Style.STROKE);
-        waveP.setStrokeWidth(2f);
-        waveP.setStrokeCap(Paint.Cap.ROUND);
-
-        speaker.moveTo(3f, 9.5f);
-        speaker.lineTo(7f, 9.5f);
-        speaker.lineTo(13f, 4.5f);
-        speaker.lineTo(13f, 21.5f);
-        speaker.lineTo(7f, 16.5f);
-        speaker.lineTo(3f, 16.5f);
-        speaker.close();
-
-        for (int i = 0; i < 3; i++) waves[i] = new Path();
-        waves[0].moveTo(16.5f, 10f);
-        waves[0].quadTo(18.79f, 13f, 16.5f, 16f);
-        waves[1].moveTo(19f, 7.5f);
-        waves[1].quadTo(23.38f, 13f, 19f, 18.5f);
-        waves[2].moveTo(21.5f, 5f);
-        waves[2].quadTo(27.98f, 13f, 21.5f, 21f);
-
-        openAnim = make(700, v -> open = v);
-        shownAnim = make(700, v -> shown = v);
-        levelAnim = make(450, v -> level = v);
-    }
-
-    public void setListener(Listener l) {
-        listener = l;
-    }
-
-    public void setOpen(boolean o) {
-        go(openAnim, open, o ? 1f : 0f);
-    }
-
-    public void setShown(boolean s) {
-        go(shownAnim, shown, s ? 1f : 0f);
-    }
-
-    public void setLevel(float v, boolean animate) {
-        v = Math.max(0f, Math.min(1f, v));
-        if (animate && !dragging) {
-            go(levelAnim, level, v);
-        } else {
-            levelAnim.cancel();
-            level = v;
-            invalidate();
-        }
-    }
-
-    private ValueAnimator make(long ms, final FloatSetter s) {
-        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-        a.setDuration(ms);
-        a.setInterpolator(new PathInterpolator(0.32f, 0.72f, 0f, 1f));
-        a.addUpdateListener(an -> {
-            s.set((float) an.getAnimatedValue());
-            invalidate();
-        });
-        return a;
-    }
-
-    private void go(ValueAnimator a, float from, float to) {
-        a.cancel();
-        a.setFloatValues(from, to);
-        a.start();
-    }
-
-    private static int mul(int color, float f) {
-        int al = Math.round(((color >>> 24) & 0xFF) * Math.max(0f, Math.min(1f, f)));
-        return (al << 24) | (color & 0x00FFFFFF);
-    }
-
-    @Override
-    protected void onDraw(Canvas c) {
-        if (shown <= 0.002f) return;
-        float a = Math.min(1f, shown * 1.5f);
-
-        float w = d * (7f + 43f * open);
-        float h = d * (140f + 18f * open);
-        float l = d * (9f - open);
-        float t = d * (36f - 16f * open);
-        float r = w / 2f;
-
-        c.save();
-        c.translate(-26f * d * (1f - shown), 0f);
-        float sc = 0.9f + 0.1f * shown;
-        c.scale(sc, sc, l, t + h / 2f);
-        rect.set(l, t, l + w, t + h);
-
-        int tc = (Integer) argb.evaluate(open, THIN_TRACK, PILL_TRACK);
-        track.setColor(mul(tc, a));
-        c.drawRoundRect(rect, r, r, track);
-
-        clip.reset();
-        clip.addRoundRect(rect, r, r, Path.Direction.CW);
-        c.save();
-        c.clipPath(clip);
-        float ft = t + h * (1f - level);
-        float rr = r * (1f - open);
-        fillP.setColor(mul(FILL, a));
-        c.drawRoundRect(l, ft, l + w, t + h + rr, rr, rr, fillP);
-        c.restore();
-
-        if (open > 0.02f) {
-            float ia = open * a;
-            float k = 0.6f + 0.4f * open;
-            float cx = l + w / 2f;
-            float cy = t + h - 25f * d;
-            c.save();
-            c.translate(cx - 13f * d * k, cy - 13f * d * k);
-            c.scale(d * k, d * k);
-            iconP.setColor(mul(ICON, ia));
-            c.drawPath(speaker, iconP);
-            float[] th = {0f, 0.33f, 0.66f};
-            for (int i = 0; i < 3; i++) {
-                float vis = level > th[i] ? 1f : 0f;
-                waveP.setColor(mul(ICON, ia * vis));
-                c.drawPath(waves[i], waveP);
+    private final Runnable repeat = new Runnable() {
+        @Override
+        public void run() {
+            if (!holdActive) return;
+            holdCount++;
+            if (holdCount > 400) {
+                holdActive = false;
+                return;
             }
-            c.restore();
+            bump();
+            h.postDelayed(this, 70);
         }
-        c.restore();
-    }
+    };
+
+    private final Runnable remove = new Runnable() {
+        @Override
+        public void run() {
+            detach();
+        }
+    };
+
+    private final Runnable hide = new Runnable() {
+        @Override
+        public void run() {
+            visible = false;
+            hud.setShown(false);
+            h.postDelayed(remove, 800);
+        }
+    };
+
+    private final Runnable shrink = new Runnable() {
+        @Override
+        public void run() {
+            hud.setOpen(false);
+            setTouchable(false);
+            h.postDelayed(hide, 1600);
+        }
+    };
 
     @Override
-    public boolean onTouchEvent(MotionEvent e) {
-        switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                dragging = true;
-                if (listener != null) listener.onDragStart();
-                fromTouch(e.getY());
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (dragging) fromTouch(e.getY());
-                return true;
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (dragging) {
-                    dragging = false;
-                    if (listener != null) listener.onDragEnd();
-                }
-                return true;
-            default:
-                return true;
-        }
-    }
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
 
-    private void fromTouch(float y) {
-        float top = 20f * d;
-        float hh = 158f * d;
-        float v = 1f - (y - top) / hh;
-        v = Math.max(0f, Math.min(1f, v));
-        levelAnim.cancel();
-        level = v;
-        invalidate();
-        if (listener != null) listener.onDrag(v);
+        hud = new HudView(this);
+        hud.setListener(new HudView.Listener() {
+            @Override
+            public void onDragStart() {
+                cancelTimers();
+                visible = true;
+            }
+
+            @Override
+            public void onDrag(float level) {
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max), 0);
+            }
+
+            @Override
+            public void onDragEnd() {
+                h.postDelayed(shrink, 1200);
+            }
+        });
+
+        lp = new WindowManager.LayoutParams(
+                dp(62), dp(190),
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = 0;
+        lp.y = dp(110);
     }
-}
