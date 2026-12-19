@@ -51,22 +51,3 @@ public class HudView extends View {
     private final ValueAnimator openAnim;
     private final ValueAnimator shownAnim;
     private final ValueAnimator levelAnim;
-
-    public HudView(Context ctx) {
-        super(ctx);
-        d = ctx.getResources().getDisplayMetrics().density;
-
-        iconP.setStyle(Paint.Style.FILL);
-        waveP.setStyle(Paint.Style.STROKE);
-        waveP.setStrokeWidth(2f);
-        waveP.setStrokeCap(Paint.Cap.ROUND);
-
-        speaker.moveTo(3f, 9.5f);
-        speaker.lineTo(7f, 9.5f);
-        speaker.lineTo(13f, 4.5f);
-        speaker.lineTo(13f, 21.5f);
-        speaker.lineTo(7f, 16.5f);
-        speaker.lineTo(3f, 16.5f);
-        speaker.close();
-
-        for (int i = 0; i
