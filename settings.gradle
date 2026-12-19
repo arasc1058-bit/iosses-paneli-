@@ -1,5 +1,5 @@
 // Ses Paneli
-pluginManagement {
+/pluginManagement {
     repositories {
         google()
         mavenCentral()
