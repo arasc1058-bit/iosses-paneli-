@@ -95,3 +95,123 @@ public class VolumeService extends AccessibilityService {
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = 0;
+        lp.y = dp(110);
+    }
+    @Override
+    protected boolean onKeyEvent(KeyEvent e) {
+        int code = e.getKeyCode();
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) {
+            return false;
+        }
+        if (am == null || hud == null || am.getMode() != AudioManager.MODE_NORMAL) {
+            return false;
+        }
+        if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            if (e.getRepeatCount() == 0) {
+                holdDir = code == KeyEvent.KEYCODE_VOLUME_UP
+                        ? AudioManager.ADJUST_RAISE
+                        : AudioManager.ADJUST_LOWER;
+                holdActive = true;
+                holdCount = 0;
+                h.removeCallbacks(repeat);
+                bump();
+                h.postDelayed(repeat, 400);
+            }
+        } else if (e.getAction() == KeyEvent.ACTION_UP) {
+            stopHold();
+        }
+        return true;
+    }
+
+    private void stopHold() {
+        holdActive = false;
+        h.removeCallbacks(repeat);
+    }
+
+    private void bump() {
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, holdDir, 0);
+        onPress();
+    }
+
+    private void onPress() {
+        boolean first = !visible;
+        cancelTimers();
+        attach();
+        visible = true;
+        hud.setLevel(currentLevel(), !first);
+        hud.setShown(true);
+        if (first) {
+            hud.setOpen(true);
+            setTouchable(true);
+            h.postDelayed(shrink, 1200);
+        } else {
+            hud.setOpen(false);
+            setTouchable(false);
+            h.postDelayed(hide, 1600);
+        }
+    }
+
+    private float currentLevel() {
+        int max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC) / (float) max;
+    }
+
+    private void cancelTimers() {
+        h.removeCallbacks(shrink);
+        h.removeCallbacks(hide);
+        h.removeCallbacks(remove);
+    }
+
+    private void attach() {
+        if (!attached) {
+            wm.addView(hud, lp);
+            attached = true;
+        }
+    }
+
+    private void detach() {
+        if (attached && hud != null) {
+            try {
+                wm.removeView(hud);
+            } catch (IllegalArgumentException ignored) {
+            }
+            attached = false;
+        }
+    }
+
+    private void setTouchable(boolean touchable) {
+        if (!attached) return;
+        if (touchable) {
+            lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        } else {
+            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        }
+        wm.updateViewLayout(hud, lp);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+    }
+
+    @Override
+    public void onInterrupt() {
+        stopHold();
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        holdActive = false;
+        h.removeCallbacksAndMessages(null);
+        detach();
+        return super.onUnbind(intent);
+    }
+}
