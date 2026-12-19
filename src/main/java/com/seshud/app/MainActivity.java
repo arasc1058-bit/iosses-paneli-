@@ -1,4 +1,4 @@
-/package com.seshud.app;
+package com.seshud.app;
 
 import android.app.Activity;
 import android.content.ComponentName;
