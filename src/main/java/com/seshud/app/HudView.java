@@ -103,3 +103,59 @@ public class HudView extends View {
             invalidate();
         }
     }
+    private static int mul(int color, float f) {
+        int al = Math.round(((color >>> 24) & 0xFF) * Math.max(0f, Math.min(1f, f)));
+        return (al << 24) | (color & 0x00FFFFFF);
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (shown <= 0.002f) return;
+        float a = Math.min(1f, shown * 1.5f);
+
+        float w = d * (7f + 43f * open);
+        float h = d * (140f + 18f * open);
+        float l = d * (9f - open);
+        float t = d * (36f - 16f * open);
+        float r = w / 2f;
+
+        c.save();
+        c.translate(-26f * d * (1f - shown), 0f);
+        float sc = 0.9f + 0.1f * shown;
+        c.scale(sc, sc, l, t + h / 2f);
+        rect.set(l, t, l + w, t + h);
+
+        int tc = (Integer) argb.evaluate(open, THIN_TRACK, PILL_TRACK);
+        track.setColor(mul(tc, a));
+        c.drawRoundRect(rect, r, r, track);
+
+        clip.reset();
+        clip.addRoundRect(rect, r, r, Path.Direction.CW);
+        c.save();
+        c.clipPath(clip);
+        float ft = t + h * (1f - level);
+        float rr = r * (1f - open);
+        fillP.setColor(mul(FILL, a));
+        c.drawRoundRect(l, ft, l + w, t + h + rr, rr, rr, fillP);
+        c.restore();
+
+        if (open > 0.02f) {
+            float ia = open * a;
+            float k = 0.6f + 0.4f * open;
+            float cx = l + w / 2f;
+            float cy = t + h - 25f * d;
+            c.save();
+            c.translate(cx - 13f * d * k, cy - 13f * d * k);
+            c.scale(d * k, d * k);
+            iconP.setColor(mul(ICON, ia));
+            c.drawPath(speaker, iconP);
+            float[] th = {0f, 0.33f, 0.66f};
+            for (int i = 0; i < 3; i++) {
+                float vis = level > th[i] ? 1f : 0f;
+                waveP.setColor(mul(ICON, ia * vis));
+                c.drawPath(waves[i], waveP);
+            }
+            c.restore();
+        }
+        c.restore();
+    }
