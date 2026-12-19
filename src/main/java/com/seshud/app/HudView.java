@@ -107,3 +107,41 @@ public class HudView extends View {
             invalidate();
         }
     }
+    private ValueAnimator make(long ms, final FloatSetter s) {
+        ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(ms);
+        a.setInterpolator(new PathInterpolator(0.32f, 0.72f, 0f, 1f));
+        a.addUpdateListener(an -> {
+            s.set((float) an.getAnimatedValue());
+            invalidate();
+        });
+        return a;
+    }
+
+    private void go(ValueAnimator a, float from, float to) {
+        a.cancel();
+        a.setFloatValues(from, to);
+        a.start();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        if (shown <= 0.002f) return;
+        float a = Math.min(1f, shown * 1.5f);
+
+        float w = d * (7f + 43f * open);
+        float h = d * (140f + 18f * open);
+        float l = d * (9f - open);
+        float t = d * (36f - 16f * open);
+        float r = w / 2f;
+
+        c.save();
+        c.translate(-26f * d * (1f - shown), 0f);
+        float sc = 0.9f + 0.1f * shown;
+        c.scale(sc, sc, l, t + h / 2f);
+
+        drawBody(c, l, t, w, h, r, a);
+        if (open > 0.02f) drawIcon(c, l, t, w, h, a);
+
+        c.restore();
+    }
